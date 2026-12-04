@@ -16,21 +16,19 @@ describe("theme", () => {
   beforeEach(() => {
     localStorage.clear();
     document.documentElement.removeAttribute("data-theme");
-    document.getElementById("primereact-theme")?.remove();
   });
 
   afterEach(() => {
     localStorage.clear();
   });
 
-  it("setTheme sets the attribute, persists, and creates a single theme link", () => {
+  it("setTheme sets the attribute, persists", () => {
     setTheme("dark");
     setTheme("light");
     setTheme("dark");
 
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
     expect(localStorage.getItem("spydersoft-theme")).toBe("dark");
-    expect(document.querySelectorAll("#primereact-theme")).toHaveLength(1);
   });
 
   it("initTheme uses the stored theme", () => {

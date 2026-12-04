@@ -1,13 +1,13 @@
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faArrowRight, faShieldHalved } from "@fortawesome/free-solid-svg-icons";
-import { Button } from "primereact/button";
+import { Button } from "@heroui/react";
 import { useAuth } from "../context";
 
 export default function SignInPage() {
   const { login, isLoading } = useAuth();
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-surface-muted p-6">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background p-6">
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 opacity-60"
@@ -18,7 +18,7 @@ export default function SignInPage() {
       />
 
       <div className="relative w-full max-w-sm">
-        <div className="rounded-xl border border-border bg-surface p-7 shadow-sm">
+        <div className="rounded-2xl bg-surface p-7 shadow-surface">
           <div className="mb-6 flex items-center gap-3">
             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand text-brand-fg shadow-sm">
               <FontAwesomeIcon icon={faShieldHalved} className="text-lg" />
@@ -34,14 +34,10 @@ export default function SignInPage() {
             You'll be redirected to your identity provider to authenticate.
           </p>
 
-          <Button
-            label={isLoading ? "Checking session…" : "Sign in"}
-            icon={<FontAwesomeIcon icon={faArrowRight} />}
-            iconPos="right"
-            onClick={login}
-            disabled={isLoading}
-            className="w-full"
-          />
+          <Button onPress={login} isDisabled={isLoading} fullWidth>
+            {isLoading ? "Checking session…" : "Sign in"}
+            <FontAwesomeIcon icon={faArrowRight} />
+          </Button>
         </div>
 
         <p className="mt-4 text-center text-xs text-content-subtle">

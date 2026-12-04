@@ -1,26 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { InputText } from "primereact/inputtext";
-import { InputNumber } from "primereact/inputnumber";
-import { InputTextarea } from "primereact/inputtextarea";
-import { InputSwitch } from "primereact/inputswitch";
-import { Button } from "primereact/button";
-import { TabView, TabPanel } from "primereact/tabview";
-import { Toast } from "primereact/toast";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import {
-  faArrowLeft,
-  faIdBadge,
-  faSave,
-  faTriangleExclamation,
-} from "@fortawesome/free-solid-svg-icons";
+import { useCallback, useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { toast } from "@heroui/react";
+import { faIdBadge } from "@fortawesome/free-solid-svg-icons";
 
-import PageHeader from "../../components/PageHeader";
-import {
-  getApiV1ClientsById,
-  postApiV1Clients,
-  putApiV1ClientsById,
-} from "../../api/generated/sdk.gen";
+import { EditPage, FieldGrid, NumberInput, Section, SwitchList, SwitchRow } from "../../components/EditPage";
+import { TextAreaInput, TextInput } from "../../components/fields";
+import { getApiV1ClientsById, postApiV1Clients, putApiV1ClientsById } from "../../api/generated/sdk.gen";
 import type { ClientDto, SaveClientDto } from "../../api/generated/types.gen";
 import {
   ClaimsPanel,
@@ -94,17 +79,27 @@ function toDraft(dto: ClientDto): SaveClientDto {
   };
 }
 
+const subTabs = [
+  { id: "scopes", label: "Scopes", Panel: ScopesPanel },
+  { id: "grant-types", label: "Grant types", Panel: GrantTypesPanel },
+  { id: "redirect-uris", label: "Redirect URIs", Panel: RedirectUrisPanel },
+  { id: "post-logout-uris", label: "Post-logout URIs", Panel: PostLogoutRedirectUrisPanel },
+  { id: "cors-origins", label: "CORS origins", Panel: CorsOriginsPanel },
+  { id: "claims", label: "Claims", Panel: ClaimsPanel },
+  { id: "secrets", label: "Secrets", Panel: SecretsPanel },
+  { id: "properties", label: "Properties", Panel: PropertiesPanel },
+  { id: "idp-restrictions", label: "IdP restrictions", Panel: IdpRestrictionsPanel },
+];
+
 export default function ClientEdit() {
   const { id: idParam } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const toast = useRef<Toast>(null);
   const isNew = !idParam;
   const numericId = idParam ? Number(idParam) : 0;
 
   const [draft, setDraft] = useState<SaveClientDto>(makeEmptyDraft);
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
-  const [activeTab, setActiveTab] = useState(0);
 
   const load = useCallback(async () => {
     if (isNew) return;
@@ -127,13 +122,13 @@ export default function ClientEdit() {
       if (isNew) {
         const r = await postApiV1Clients({ body: draft });
         if (!r.error && r.data?.id !== undefined) {
-          toast.current?.show({ severity: "success", summary: "Created", detail: "Client created.", life: 3000 });
+          toast.success("Created", { description: "Client created." });
           navigate(`/clients/${r.data.id}`, { replace: true });
         }
       } else {
         const r = await putApiV1ClientsById({ path: { id: numericId }, body: draft });
         if (!r.error) {
-          toast.current?.show({ severity: "success", summary: "Saved", detail: "Changes saved.", life: 3000 });
+          toast.success("Saved", { description: "Changes saved." });
         }
       }
     } finally {
@@ -142,308 +137,128 @@ export default function ClientEdit() {
   };
 
   if (loading) {
-    return <div className="p-4 text-content-muted">Loading…</div>;
+    return <div className="p-4 text-muted">Loading…</div>;
   }
 
+  const text = (key: keyof SaveClientDto) => ({
+    value: (draft[key] as string | null | undefined) ?? "",
+    onChange: (v: string) => update(key, (v || null) as never),
+  });
+  const flag = (key: keyof SaveClientDto) => ({
+    checked: Boolean(draft[key]),
+    onChange: (v: boolean) => update(key, v as never),
+  });
+  const num = (key: keyof SaveClientDto) => ({
+    value: Number(draft[key]) || 0,
+    onChange: (v: number | null) => update(key, (v ?? 0) as never),
+  });
+  const nullableNum = (key: keyof SaveClientDto) => ({
+    value: draft[key] == null ? null : Number(draft[key]),
+    onChange: (v: number | null) => update(key, v as never),
+  });
+
   return (
-    <div className="pb-24">
-      <Toast ref={toast} position="top-right" />
-      <PageHeader
-        icon={faIdBadge}
-        eyebrow={isNew ? "New" : "Client"}
-        title={isNew ? "Create client" : draft.clientName || draft.clientId || "Edit client"}
-        subtitle={isNew ? "Register a new OAuth 2.0 / OIDC client" : `Client ID: ${draft.clientId}`}
-        actions={
-          <Link to="/clients">
-            <Button outlined label="Back" icon={<FontAwesomeIcon icon={faArrowLeft} />} />
-          </Link>
-        }
-      />
+    <EditPage
+      icon={faIdBadge}
+      eyebrow={isNew ? "New" : "Client"}
+      title={isNew ? "Create client" : draft.clientName || draft.clientId || "Edit client"}
+      subtitle={isNew ? "Register a new OAuth 2.0 / OIDC client" : `Client ID: ${draft.clientId}`}
+      backTo="/clients"
+      saveLabel={isNew ? "Create client" : "Save changes"}
+      saving={saving}
+      onSave={() => void submit()}
+      tabsLabel="Client sections"
+      tabs={isNew ? [] : subTabs.map(({ id, label, Panel }) => ({ id, label, content: <Panel clientId={numericId} /> }))}
+      settings={
+        <>
+        <Section title="Basic information" description="Identity and display details for this client.">
+          <FieldGrid>
+            <TextInput
+              label="Client ID"
+              isRequired
+              isDisabled={!isNew}
+              value={draft.clientId}
+              placeholder="unique-client-id"
+              onChange={(v) => update("clientId", v)}
+            />
+            <TextInput
+              label="Display name"
+              isRequired
+              value={draft.clientName}
+              placeholder="My Application"
+              onChange={(v) => update("clientName", v)}
+            />
+            <TextInput label="Client URI" type="url" placeholder="https://example.com" {...text("clientUri")} />
+            <TextInput label="Logo URI" type="url" placeholder="https://example.com/logo.png" {...text("logoUri")} />
+            <TextAreaInput
+              label="Description"
+              className="md:col-span-2"
+              rows={2}
+              value={draft.description ?? ""}
+              onChange={(v) => update("description", v || null)}
+            />
+            <TextInput label="Protocol type" value={draft.protocolType} onChange={(v) => update("protocolType", v)} />
+          </FieldGrid>
+          <SwitchList>
+            <SwitchRow label="Enabled" description="Disabled clients cannot obtain tokens." {...flag("enabled")} />
+          </SwitchList>
+        </Section>
 
-      <TabView scrollable activeIndex={activeTab} onTabChange={(e) => setActiveTab(e.index)}>
-        <TabPanel header="Settings">
-          <div className="space-y-8">
-              <Section
-                title="Basic information"
-                description="Identity and display details for this client."
-              >
-                <FieldGrid>
-                  <Field label="Client ID" required>
-                    <InputText
-                      value={draft.clientId}
-                      onChange={(e) => update("clientId", e.target.value)}
-                      required
-                      disabled={!isNew}
-                      placeholder="unique-client-id"
-                    />
-                  </Field>
-                  <Field label="Display name" required>
-                    <InputText
-                      value={draft.clientName}
-                      onChange={(e) => update("clientName", e.target.value)}
-                      required
-                      placeholder="My Application"
-                    />
-                  </Field>
-                  <Field label="Client URI">
-                    <InputText
-                      type="url"
-                      value={draft.clientUri ?? ""}
-                      onChange={(e) => update("clientUri", e.target.value || null)}
-                      placeholder="https://example.com"
-                    />
-                  </Field>
-                  <Field label="Logo URI">
-                    <InputText
-                      type="url"
-                      value={draft.logoUri ?? ""}
-                      onChange={(e) => update("logoUri", e.target.value || null)}
-                      placeholder="https://example.com/logo.png"
-                    />
-                  </Field>
-                  <Field label="Description" className="md:col-span-2">
-                    <InputTextarea
-                      rows={2}
-                      value={draft.description ?? ""}
-                      onChange={(e) => update("description", e.target.value || null)}
-                    />
-                  </Field>
-                  <Field label="Protocol type">
-                    <InputText
-                      value={draft.protocolType}
-                      onChange={(e) => update("protocolType", e.target.value)}
-                    />
-                  </Field>
-                </FieldGrid>
-                <SwitchList>
-                  <SwitchRow
-                    label="Enabled"
-                    description="Disabled clients cannot obtain tokens."
-                    checked={draft.enabled ?? false}
-                    onChange={(v) => update("enabled", v)}
-                  />
-                </SwitchList>
-              </Section>
+        <Section title="Authentication & security" description="How this client proves its identity.">
+          <SwitchList>
+            <SwitchRow label="Require client secret" {...flag("requireClientSecret")} />
+            <SwitchRow label="Require PKCE" {...flag("requirePkce")} />
+            <SwitchRow label="Allow plain-text PKCE" warn {...flag("allowPlainTextPkce")} />
+            <SwitchRow label="Enable local login" {...flag("enableLocalLogin")} />
+          </SwitchList>
+        </Section>
 
-              <Section
-                title="Authentication & security"
-                description="How this client proves its identity."
-              >
-                <SwitchList>
-                  <SwitchRow label="Require client secret" checked={draft.requireClientSecret ?? false} onChange={(v) => update("requireClientSecret", v)} />
-                  <SwitchRow label="Require PKCE" checked={draft.requirePkce ?? false} onChange={(v) => update("requirePkce", v)} />
-                  <SwitchRow label="Allow plain-text PKCE" warn checked={draft.allowPlainTextPkce ?? false} onChange={(v) => update("allowPlainTextPkce", v)} />
-                  <SwitchRow label="Enable local login" checked={draft.enableLocalLogin ?? false} onChange={(v) => update("enableLocalLogin", v)} />
-                </SwitchList>
-              </Section>
+        <Section title="Token configuration" description="Lifetimes and claim behaviour for issued tokens.">
+          <FieldGrid>
+            <NumberInput label="Access token lifetime (s)" {...num("accessTokenLifetime")} />
+            <NumberInput label="Identity token lifetime (s)" {...num("identityTokenLifetime")} />
+            <NumberInput label="Authorization code lifetime (s)" {...num("authorizationCodeLifetime")} />
+            <NumberInput label="Device code lifetime (s)" {...num("deviceCodeLifetime")} />
+          </FieldGrid>
+          <SwitchList>
+            <SwitchRow label="Allow access tokens via browser" warn {...flag("allowAccessTokensViaBrowser")} />
+            <SwitchRow label="Include JWT id" {...flag("includeJwtId")} />
+            <SwitchRow label="Always send client claims" {...flag("alwaysSendClientClaims")} />
+            <SwitchRow label="Always include user claims in id token" {...flag("alwaysIncludeUserClaimsInIdToken")} />
+          </SwitchList>
+        </Section>
 
-              <Section
-                title="Token configuration"
-                description="Lifetimes and claim behaviour for issued tokens."
-              >
-                <FieldGrid>
-                  <NumberField label="Access token lifetime (s)" value={Number(draft.accessTokenLifetime) || 0} onChange={(v) => update("accessTokenLifetime", v ?? 0)} />
-                  <NumberField label="Identity token lifetime (s)" value={Number(draft.identityTokenLifetime) || 0} onChange={(v) => update("identityTokenLifetime", v ?? 0)} />
-                  <NumberField label="Authorization code lifetime (s)" value={Number(draft.authorizationCodeLifetime) || 0} onChange={(v) => update("authorizationCodeLifetime", v ?? 0)} />
-                  <NumberField label="Device code lifetime (s)" value={Number(draft.deviceCodeLifetime) || 0} onChange={(v) => update("deviceCodeLifetime", v ?? 0)} />
-                </FieldGrid>
-                <SwitchList>
-                  <SwitchRow label="Allow access tokens via browser" warn checked={draft.allowAccessTokensViaBrowser ?? false} onChange={(v) => update("allowAccessTokensViaBrowser", v)} />
-                  <SwitchRow label="Include JWT id" checked={draft.includeJwtId ?? false} onChange={(v) => update("includeJwtId", v)} />
-                  <SwitchRow label="Always send client claims" checked={draft.alwaysSendClientClaims ?? false} onChange={(v) => update("alwaysSendClientClaims", v)} />
-                  <SwitchRow label="Always include user claims in id token" checked={draft.alwaysIncludeUserClaimsInIdToken ?? false} onChange={(v) => update("alwaysIncludeUserClaimsInIdToken", v)} />
-                </SwitchList>
-              </Section>
+        <Section title="Consent & refresh tokens" description="User consent prompts and refresh token rotation.">
+          <FieldGrid>
+            <NumberInput label="Consent lifetime (s, blank = never)" nullable {...nullableNum("consentLifetime")} />
+            <NumberInput label="Absolute refresh token lifetime (s)" {...num("absoluteRefreshTokenLifetime")} />
+            <NumberInput label="Sliding refresh token lifetime (s)" {...num("slidingRefreshTokenLifetime")} />
+          </FieldGrid>
+          <SwitchList>
+            <SwitchRow label="Require consent" {...flag("requireConsent")} />
+            <SwitchRow label="Allow remember consent" {...flag("allowRememberConsent")} />
+            <SwitchRow label="Allow offline access" {...flag("allowOfflineAccess")} />
+          </SwitchList>
+        </Section>
 
-              <Section
-                title="Consent & refresh tokens"
-                description="User consent prompts and refresh token rotation."
-              >
-                <FieldGrid>
-                  <NumberField label="Consent lifetime (s, blank = never)" nullable value={draft.consentLifetime == null ? null : Number(draft.consentLifetime)} onChange={(v) => update("consentLifetime", v)} />
-                  <NumberField label="Absolute refresh token lifetime (s)" value={Number(draft.absoluteRefreshTokenLifetime) || 0} onChange={(v) => update("absoluteRefreshTokenLifetime", v ?? 0)} />
-                  <NumberField label="Sliding refresh token lifetime (s)" value={Number(draft.slidingRefreshTokenLifetime) || 0} onChange={(v) => update("slidingRefreshTokenLifetime", v ?? 0)} />
-                </FieldGrid>
-                <SwitchList>
-                  <SwitchRow label="Require consent" checked={draft.requireConsent ?? false} onChange={(v) => update("requireConsent", v)} />
-                  <SwitchRow label="Allow remember consent" checked={draft.allowRememberConsent ?? false} onChange={(v) => update("allowRememberConsent", v)} />
-                  <SwitchRow label="Allow offline access" checked={draft.allowOfflineAccess ?? false} onChange={(v) => update("allowOfflineAccess", v)} />
-                </SwitchList>
-              </Section>
-
-              <Section
-                title="Advanced"
-                description="Logout endpoints, claim prefixes, and other less common options."
-              >
-                <FieldGrid>
-                  <Field label="Back-channel logout URI">
-                    <InputText value={draft.backChannelLogoutUri ?? ""} onChange={(e) => update("backChannelLogoutUri", e.target.value || null)} />
-                  </Field>
-                  <Field label="Front-channel logout URI">
-                    <InputText value={draft.frontChannelLogoutUri ?? ""} onChange={(e) => update("frontChannelLogoutUri", e.target.value || null)} />
-                  </Field>
-                  <Field label="Client claims prefix">
-                    <InputText value={draft.clientClaimsPrefix ?? ""} onChange={(e) => update("clientClaimsPrefix", e.target.value || null)} />
-                  </Field>
-                  <Field label="Pairwise subject salt">
-                    <InputText value={draft.pairWiseSubjectSalt ?? ""} onChange={(e) => update("pairWiseSubjectSalt", e.target.value || null)} />
-                  </Field>
-                  <Field label="User code type">
-                    <InputText value={draft.userCodeType ?? ""} onChange={(e) => update("userCodeType", e.target.value || null)} />
-                  </Field>
-                  <NumberField label="User SSO lifetime (s, blank = default)" nullable value={draft.userSsoLifetime == null ? null : Number(draft.userSsoLifetime)} onChange={(v) => update("userSsoLifetime", v)} />
-                </FieldGrid>
-                <SwitchList>
-                  <SwitchRow label="Back-channel logout session required" checked={draft.backChannelLogoutSessionRequired ?? false} onChange={(v) => update("backChannelLogoutSessionRequired", v)} />
-                  <SwitchRow label="Front-channel logout session required" checked={draft.frontChannelLogoutSessionRequired ?? false} onChange={(v) => update("frontChannelLogoutSessionRequired", v)} />
-                  <SwitchRow label="Update access token claims on refresh" checked={draft.updateAccessTokenClaimsOnRefresh ?? false} onChange={(v) => update("updateAccessTokenClaimsOnRefresh", v)} />
-                  <SwitchRow label="Non-editable" checked={draft.nonEditable ?? false} onChange={(v) => update("nonEditable", v)} />
-                </SwitchList>
-              </Section>
-          </div>
-        </TabPanel>
-
-        {!isNew && <TabPanel header="Scopes"><ScopesPanel clientId={numericId} /></TabPanel>}
-        {!isNew && <TabPanel header="Grant types"><GrantTypesPanel clientId={numericId} /></TabPanel>}
-        {!isNew && <TabPanel header="Redirect URIs"><RedirectUrisPanel clientId={numericId} /></TabPanel>}
-        {!isNew && <TabPanel header="Post-logout URIs"><PostLogoutRedirectUrisPanel clientId={numericId} /></TabPanel>}
-        {!isNew && <TabPanel header="CORS origins"><CorsOriginsPanel clientId={numericId} /></TabPanel>}
-        {!isNew && <TabPanel header="Claims"><ClaimsPanel clientId={numericId} /></TabPanel>}
-        {!isNew && <TabPanel header="Secrets"><SecretsPanel clientId={numericId} /></TabPanel>}
-        {!isNew && <TabPanel header="Properties"><PropertiesPanel clientId={numericId} /></TabPanel>}
-        {!isNew && <TabPanel header="IdP restrictions"><IdpRestrictionsPanel clientId={numericId} /></TabPanel>}
-      </TabView>
-
-      <div className="fixed inset-x-0 bottom-0 left-60 z-10 border-t border-border bg-surface/95 backdrop-blur">
-        <div className="mx-auto flex w-full max-w-6xl items-center justify-end gap-2 px-6 py-3 md:px-8">
-          <Link to="/clients">
-            <Button type="button" outlined label="Cancel" />
-          </Link>
-          <Button
-            type="button"
-            onClick={submit}
-            loading={saving}
-            label={isNew ? "Create client" : "Save changes"}
-            icon={<FontAwesomeIcon icon={faSave} />}
-          />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Section({
-  title,
-  description,
-  children,
-}: Readonly<{
-  title: string;
-  description?: string;
-  children: React.ReactNode;
-}>) {
-  return (
-    <section className="rounded-xl border border-border bg-surface p-5 shadow-sm md:p-6">
-      <header className="mb-5">
-        <h2 className="text-base font-semibold text-content">{title}</h2>
-        {description && (
-          <p className="mt-0.5 text-sm text-content-muted">{description}</p>
-        )}
-      </header>
-      <div className="space-y-5">{children}</div>
-    </section>
-  );
-}
-
-function FieldGrid({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <div className="grid grid-cols-1 gap-4 md:grid-cols-2">{children}</div>;
-}
-
-function SwitchList({ children }: Readonly<{ children: React.ReactNode }>) {
-  return (
-    <div className="divide-y divide-border rounded-md border border-border">
-      {children}
-    </div>
-  );
-}
-
-function Field({
-  label,
-  required,
-  className,
-  children,
-}: Readonly<{
-  label: string;
-  required?: boolean;
-  className?: string;
-  children: React.ReactNode;
-}>) {
-  return (
-    <div className={className ?? ""}>
-      <label className="mb-1.5 block text-sm font-medium text-content">
-        {label}
-        {required && <span className="ml-1 text-danger">*</span>}
-      </label>
-      <div className="w-full [&_.p-inputtext]:w-full [&_.p-inputtextarea]:w-full [&_.p-inputnumber]:w-full">
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function SwitchRow({
-  label,
-  description,
-  checked,
-  onChange,
-  warn,
-}: Readonly<{
-  label: string;
-  description?: string;
-  checked: boolean;
-  onChange: (next: boolean) => void;
-  warn?: boolean;
-}>) {
-  return (
-    <label className="flex cursor-pointer items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-surface-muted">
-      <span className="flex min-w-0 flex-1 items-start gap-2">
-        {warn && (
-          <FontAwesomeIcon
-            icon={faTriangleExclamation}
-            className="mt-0.5 text-warning"
-            aria-hidden
-          />
-        )}
-        <span className="min-w-0">
-          <span className="block text-sm font-medium text-content">{label}</span>
-          {description && (
-            <span className="mt-0.5 block text-xs text-content-muted">{description}</span>
-          )}
-        </span>
-      </span>
-      <InputSwitch checked={checked} onChange={(e) => onChange(Boolean(e.value))} />
-    </label>
-  );
-}
-
-function NumberField({
-  label,
-  value,
-  onChange,
-  nullable,
-}: Readonly<{
-  label: string;
-  value: number | null;
-  onChange: (next: number | null) => void;
-  nullable?: boolean;
-}>) {
-  return (
-    <Field label={label}>
-      <InputNumber
-        value={value}
-        onChange={(e) => onChange(e.value ?? (nullable ? null : 0))}
-        min={0}
-        useGrouping={false}
-      />
-    </Field>
+        <Section title="Advanced" description="Logout endpoints, claim prefixes, and other less common options.">
+          <FieldGrid>
+            <TextInput label="Back-channel logout URI" {...text("backChannelLogoutUri")} />
+            <TextInput label="Front-channel logout URI" {...text("frontChannelLogoutUri")} />
+            <TextInput label="Client claims prefix" {...text("clientClaimsPrefix")} />
+            <TextInput label="Pairwise subject salt" {...text("pairWiseSubjectSalt")} />
+            <TextInput label="User code type" {...text("userCodeType")} />
+            <NumberInput label="User SSO lifetime (s, blank = default)" nullable {...nullableNum("userSsoLifetime")} />
+          </FieldGrid>
+          <SwitchList>
+            <SwitchRow label="Back-channel logout session required" {...flag("backChannelLogoutSessionRequired")} />
+            <SwitchRow label="Front-channel logout session required" {...flag("frontChannelLogoutSessionRequired")} />
+            <SwitchRow label="Update access token claims on refresh" {...flag("updateAccessTokenClaimsOnRefresh")} />
+            <SwitchRow label="Non-editable" {...flag("nonEditable")} />
+          </SwitchList>
+        </Section>
+        </>
+      }
+    />
   );
 }

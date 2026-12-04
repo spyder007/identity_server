@@ -1,19 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { InputText } from "primereact/inputtext";
-import { InputTextarea } from "primereact/inputtextarea";
-import { InputSwitch } from "primereact/inputswitch";
-import { Button } from "primereact/button";
-import { TabView, TabPanel } from "primereact/tabview";
-import { Toast } from "primereact/toast";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import {
-  faArrowLeft,
-  faSave,
-  faServer,
-} from "@fortawesome/free-solid-svg-icons";
+import { useCallback, useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { toast } from "@heroui/react";
+import { faServer } from "@fortawesome/free-solid-svg-icons";
 
-import PageHeader from "../../components/PageHeader";
+import { EditPage, FieldGrid, Section, SwitchList, SwitchRow } from "../../components/EditPage";
+import { TextAreaInput, TextInput } from "../../components/fields";
 import {
   getApiV1ApiResourcesById,
   postApiV1ApiResources,
@@ -49,14 +40,12 @@ function toDraft(dto: ApiResourceDto): SaveApiResourceDto {
 export default function ApiResourceEdit() {
   const { id: idParam } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const toast = useRef<Toast>(null);
   const isNew = !idParam;
   const numericId = idParam ? Number(idParam) : 0;
 
   const [draft, setDraft] = useState<SaveApiResourceDto>(makeEmptyDraft);
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
-  const [activeTab, setActiveTab] = useState(0);
 
   const load = useCallback(async () => {
     if (isNew) return;
@@ -79,13 +68,13 @@ export default function ApiResourceEdit() {
       if (isNew) {
         const r = await postApiV1ApiResources({ body: draft });
         if (!r.error && r.data?.id !== undefined) {
-          toast.current?.show({ severity: "success", summary: "Created", detail: "API resource created.", life: 3000 });
+          toast.success("Created", { description: "API resource created." });
           navigate(`/api-resources/${r.data.id}`, { replace: true });
         }
       } else {
         const r = await putApiV1ApiResourcesById({ path: { id: numericId }, body: draft });
         if (!r.error) {
-          toast.current?.show({ severity: "success", summary: "Saved", detail: "Changes saved.", life: 3000 });
+          toast.success("Saved", { description: "Changes saved." });
         }
       }
     } finally {
@@ -94,178 +83,71 @@ export default function ApiResourceEdit() {
   };
 
   if (loading) {
-    return <div className="p-4 text-content-muted">Loading…</div>;
+    return <div className="p-4 text-muted">Loading…</div>;
   }
 
   return (
-    <div className="pb-24">
-      <Toast ref={toast} position="top-right" />
-      <PageHeader
-        icon={faServer}
-        eyebrow={isNew ? "New" : "API resource"}
-        title={isNew ? "Create API resource" : draft.displayName || draft.name || "Edit API resource"}
-        subtitle={isNew ? "Define a protected API and the scopes it issues" : `Name: ${draft.name}`}
-        actions={
-          <Link to="/api-resources">
-            <Button outlined label="Back" icon={<FontAwesomeIcon icon={faArrowLeft} />} />
-          </Link>
-        }
-      />
-
-      <TabView scrollable activeIndex={activeTab} onTabChange={(e) => setActiveTab(e.index)}>
-          <TabPanel header="Settings">
-            <div className="space-y-8">
-              <Section
-                title="Basic information"
-                description="Identity and display details for this API resource."
-              >
-                <FieldGrid>
-                  <Field label="Name" required>
-                    <InputText
-                      value={draft.name}
-                      onChange={(e) => update("name", e.target.value)}
-                      required
-                      disabled={!isNew}
-                      placeholder="my.api"
-                    />
-                  </Field>
-                  <Field label="Display name">
-                    <InputText
-                      value={draft.displayName ?? ""}
-                      onChange={(e) => update("displayName", e.target.value || null)}
-                      placeholder="My API"
-                    />
-                  </Field>
-                  <Field label="Description" className="md:col-span-2">
-                    <InputTextarea
-                      rows={2}
-                      value={draft.description ?? ""}
-                      onChange={(e) => update("description", e.target.value || null)}
-                    />
-                  </Field>
-                </FieldGrid>
-                <SwitchList>
-                  <SwitchRow
-                    label="Enabled"
-                    description="Disabled API resources cannot be requested."
-                    checked={draft.enabled ?? false}
-                    onChange={(v) => update("enabled", v)}
-                  />
-                  <SwitchRow
-                    label="Non-editable"
-                    description="Mark as read-only to prevent further changes."
-                    checked={draft.nonEditable ?? false}
-                    onChange={(v) => update("nonEditable", v)}
-                  />
-                </SwitchList>
-              </Section>
-            </div>
-          </TabPanel>
-
-          {!isNew && <TabPanel header="Scopes"><ScopesPanel apiResourceId={numericId} /></TabPanel>}
-          {!isNew && <TabPanel header="User claims"><ClaimsPanel apiResourceId={numericId} /></TabPanel>}
-          {!isNew && <TabPanel header="Secrets"><SecretsPanel apiResourceId={numericId} /></TabPanel>}
-          {!isNew && <TabPanel header="Properties"><PropertiesPanel apiResourceId={numericId} /></TabPanel>}
-        </TabView>
-
-        <div className="fixed inset-x-0 bottom-0 left-60 z-10 border-t border-border bg-surface/95 backdrop-blur">
-          <div className="mx-auto flex w-full max-w-6xl items-center justify-end gap-2 px-6 py-3 md:px-8">
-            <Link to="/api-resources">
-              <Button type="button" outlined label="Cancel" />
-            </Link>
-            <Button
-              type="button"
-              onClick={submit}
-              loading={saving}
-              label={isNew ? "Create API resource" : "Save changes"}
-              icon={<FontAwesomeIcon icon={faSave} />}
+    <EditPage
+      icon={faServer}
+      eyebrow={isNew ? "New" : "API resource"}
+      title={isNew ? "Create API resource" : draft.displayName || draft.name || "Edit API resource"}
+      subtitle={isNew ? "Define a protected API and the scopes it issues" : `Name: ${draft.name}`}
+      backTo="/api-resources"
+      saveLabel={isNew ? "Create API resource" : "Save changes"}
+      saving={saving}
+      onSave={() => void submit()}
+      tabsLabel="API resource sections"
+      tabs={
+        isNew
+          ? []
+          : [
+              { id: "scopes", label: "Scopes", content: <ScopesPanel apiResourceId={numericId} /> },
+              { id: "claims", label: "User claims", content: <ClaimsPanel apiResourceId={numericId} /> },
+              { id: "secrets", label: "Secrets", content: <SecretsPanel apiResourceId={numericId} /> },
+              { id: "properties", label: "Properties", content: <PropertiesPanel apiResourceId={numericId} /> },
+            ]
+      }
+      settings={
+        <Section title="Basic information" description="Identity and display details for this API resource.">
+          <FieldGrid>
+            <TextInput
+              label="Name"
+              isRequired
+              isDisabled={!isNew}
+              value={draft.name}
+              placeholder="my.api"
+              onChange={(v) => update("name", v)}
             />
-          </div>
-        </div>
-    </div>
-  );
-}
-
-function Section({
-  title,
-  description,
-  children,
-}: Readonly<{
-  title: string;
-  description?: string;
-  children: React.ReactNode;
-}>) {
-  return (
-    <section className="rounded-xl border border-border bg-surface p-5 shadow-sm md:p-6">
-      <header className="mb-5">
-        <h2 className="text-base font-semibold text-content">{title}</h2>
-        {description && (
-          <p className="mt-0.5 text-sm text-content-muted">{description}</p>
-        )}
-      </header>
-      <div className="space-y-5">{children}</div>
-    </section>
-  );
-}
-
-function FieldGrid({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <div className="grid grid-cols-1 gap-4 md:grid-cols-2">{children}</div>;
-}
-
-function SwitchList({ children }: Readonly<{ children: React.ReactNode }>) {
-  return (
-    <div className="divide-y divide-border rounded-md border border-border">
-      {children}
-    </div>
-  );
-}
-
-function Field({
-  label,
-  required,
-  className,
-  children,
-}: Readonly<{
-  label: string;
-  required?: boolean;
-  className?: string;
-  children: React.ReactNode;
-}>) {
-  return (
-    <div className={className ?? ""}>
-      <label className="mb-1.5 block text-sm font-medium text-content">
-        {label}
-        {required && <span className="ml-1 text-danger">*</span>}
-      </label>
-      <div className="w-full [&_.p-inputtext]:w-full [&_.p-inputtextarea]:w-full [&_.p-inputnumber]:w-full">
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function SwitchRow({
-  label,
-  description,
-  checked,
-  onChange,
-}: Readonly<{
-  label: string;
-  description?: string;
-  checked: boolean;
-  onChange: (next: boolean) => void;
-}>) {
-  return (
-    <label className="flex cursor-pointer items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-surface-muted">
-      <span className="flex min-w-0 flex-1 items-start gap-2">
-        <span className="min-w-0">
-          <span className="block text-sm font-medium text-content">{label}</span>
-          {description && (
-            <span className="mt-0.5 block text-xs text-content-muted">{description}</span>
-          )}
-        </span>
-      </span>
-      <InputSwitch checked={checked} onChange={(e) => onChange(Boolean(e.value))} />
-    </label>
+            <TextInput
+              label="Display name"
+              value={draft.displayName ?? ""}
+              placeholder="My API"
+              onChange={(v) => update("displayName", v || null)}
+            />
+            <TextAreaInput
+              label="Description"
+              className="md:col-span-2"
+              rows={2}
+              value={draft.description ?? ""}
+              onChange={(v) => update("description", v || null)}
+            />
+          </FieldGrid>
+          <SwitchList>
+            <SwitchRow
+              label="Enabled"
+              description="Disabled API resources cannot be requested."
+              checked={draft.enabled ?? false}
+              onChange={(v) => update("enabled", v)}
+            />
+            <SwitchRow
+              label="Non-editable"
+              description="Mark as read-only to prevent further changes."
+              checked={draft.nonEditable ?? false}
+              onChange={(v) => update("nonEditable", v)}
+            />
+          </SwitchList>
+        </Section>
+      }
+    />
   );
 }
