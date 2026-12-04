@@ -4,12 +4,9 @@ function uniqueClientId(): string {
   return `e2e.client.${crypto.randomUUID().replaceAll('-', '').slice(0, 8)}`;
 }
 
-// PrimeReact's Dropdown renders both a visually-hidden native <select> (for
-// accessibility/forms) and a visible ".p-dropdown-label" span with the same
-// text, so a plain getByText() match is ambiguous. Scope to the visible
-// label's class instead.
+// The Select trigger is labelled by its current value followed by the field label.
 async function selectSecretType(page: Page, currentLabel: string, nextLabel: string) {
-  await page.locator('.p-dropdown-label', { hasText: currentLabel }).click();
+  await page.getByRole('button', { name: `${currentLabel} Type`, exact: true }).click();
   await page.getByRole('option', { name: nextLabel }).click();
 }
 
@@ -38,10 +35,9 @@ test('client secrets: type dropdown, expiration picker, and X509 value validatio
   await expect(page.getByRole('heading', { name: 'Client secrets' })).toBeVisible();
 
   // 1. Default type (SharedSecret) round-trips, including setting an
-  //    expiration via the date/time picker's "Now" shortcut (showButtonBar
-  //    swaps in "Now" instead of "Today" because showTime is enabled).
-  await page.getByRole('button', { name: 'Choose Date' }).click();
-  await page.getByRole('button', { name: 'Now' }).click();
+  //    expiration by picking today in the date picker's calendar.
+  await page.getByRole('button', { name: 'Calendar' }).click();
+  await page.getByRole('button', { name: /^Today/ }).click();
   await page.getByPlaceholder('Plaintext secret value').fill(`s3cret-${clientId}`);
   await page.getByRole('button', { name: 'Add secret' }).click();
 
@@ -81,7 +77,7 @@ test('client secrets: type dropdown, expiration picker, and X509 value validatio
   await expect(page.getByRole('heading', { name: 'Clients' })).toBeVisible();
   const clientRow = page.getByRole('row').filter({ hasText: clientId });
   await clientRow.getByRole('button', { name: 'Delete' }).click();
-  const confirm = page.getByRole('dialog');
+  const confirm = page.getByRole('alertdialog');
   await expect(confirm).toBeVisible();
   await confirm.getByRole('button', { name: 'Delete' }).click();
   await expect(page.getByRole('row').filter({ hasText: clientId })).toHaveCount(0);

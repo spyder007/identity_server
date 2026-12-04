@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
-import { Button, Chip, Pagination, SearchField, Table, toast } from "@heroui/react";
+import { Link, useNavigate } from "react-router-dom";
+import { Button, buttonVariants, Chip, Pagination, SearchField, Table, toast } from "@heroui/react";
 import type { SortDescriptor } from "react-aria-components";
 import { FontAwesomeIcon, type FontAwesomeIconProps } from "@fortawesome/react-fontawesome";
 import { faPencil, faPlus, faTrash } from "@fortawesome/free-solid-svg-icons";
@@ -122,10 +122,10 @@ export default function ResourceList<T extends object>({
   };
 
   const newButton = (
-    <Button onPress={() => navigate("new")}>
+    <Link to="new" className={buttonVariants()}>
       <FontAwesomeIcon icon={faPlus} />
       New {noun}
-    </Button>
+    </Link>
   );
 
   const header = (

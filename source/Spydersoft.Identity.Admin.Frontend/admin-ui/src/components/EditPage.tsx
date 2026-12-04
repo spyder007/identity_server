@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
-import { Button, Description, Label, NumberField, Switch, Tabs } from "@heroui/react";
+import { Link, useNavigate } from "react-router-dom";
+import { Button, buttonVariants, Description, Label, NumberField, Switch, Tabs } from "@heroui/react";
 import { FontAwesomeIcon, type FontAwesomeIconProps } from "@fortawesome/react-fontawesome";
 import { faArrowLeft, faSave, faTriangleExclamation } from "@fortawesome/free-solid-svg-icons";
 
@@ -51,10 +51,10 @@ export function EditPage({
         title={title}
         subtitle={subtitle}
         actions={
-          <Button variant="outline" onPress={() => navigate(backTo)}>
+          <Link to={backTo} className={buttonVariants({ variant: "outline" })}>
             <FontAwesomeIcon icon={faArrowLeft} />
             Back
-          </Button>
+          </Link>
         }
       />
 
