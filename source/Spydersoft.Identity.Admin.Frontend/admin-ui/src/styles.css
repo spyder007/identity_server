@@ -1,16 +1,5 @@
-/* PrimeReact's lara theme wraps all of its rules in `@layer primereact { ... }`.
-   The cascade-layer priority is set by *first appearance* in the bundle, so we
-   need Tailwind's `@import "tailwindcss"` to land BEFORE the theme content
-   (which establishes the `primereact` layer last → highest priority).
-   This matches Pitstop's compiled layer order:
-     properties → theme → base → components → utilities → primereact
-   Without this, Tailwind preflight (@layer base) overrides PrimeReact's
-   button/input/dropdown styling. */
-@import "tailwindcss";
-
-/* The PrimeReact theme (lara light/dark) is loaded at runtime by src/theme.ts
-   as a <link> appended after this stylesheet, so its `primereact` layer is
-   still declared last (= highest priority). */
+/* @heroui/styles imports Tailwind itself and declares the layer order. */
+@import "@heroui/styles";
 
 @plugin "@tailwindcss/forms" {
   strategy: class;
@@ -19,96 +8,45 @@
 
 @source "./**/*.{ts,tsx,js,jsx,html}";
 @source "../index.html";
-@source "../node_modules/primereact/**/*.{js,ts,jsx,tsx}";
+@source "../node_modules/@heroui/react/dist/**/*.js";
 
-/* -------------------------------------------------------------------------- */
-/* Design tokens — used by our custom React components via Tailwind utilities */
-/* (e.g. bg-surface, text-content, border-border). PrimeReact components keep */
-/* the lara-light-indigo look out of the box; we do NOT override them here.   */
-/* -------------------------------------------------------------------------- */
-@theme {
-  /* Brand */
-  --color-brand: #4f46e5;
-  --color-brand-fg: #ffffff;
-  --color-brand-hover: #4338ca;
-  --color-brand-soft: #eef2ff;
+/* Brand accent (indigo) on top of the HeroUI default theme. */
+:root,
+[data-theme="light"] {
+  --accent: oklch(0.511 0.262 276.97);
+  --accent-foreground: oklch(1 0 0);
+}
 
-  /* Surfaces */
-  --color-surface: #ffffff;
-  --color-surface-muted: #f5f6f8;
-  --color-surface-sunken: #eef0f3;
-  --color-surface-inverse: #0f1115;
+[data-theme="dark"] {
+  --accent: oklch(0.673 0.182 276.94);
+  --accent-foreground: oklch(0.21 0.006 285.89);
+  --field-background: var(--surface-secondary);
+}
 
-  /* Content */
-  --color-content: #14171c;
-  --color-content-muted: #5b6470;
-  --color-content-subtle: #8a929e;
-  --color-content-inverse: #f5f6f8;
+/* Legacy token names still used by pages not yet migrated, aliased to the
+   HeroUI semantic variables. */
+@theme inline {
+  --color-brand: var(--accent);
+  --color-brand-fg: var(--accent-foreground);
+  --color-brand-hover: var(--accent-hover);
+  --color-brand-soft: var(--accent-soft);
+  --color-surface-muted: var(--background);
+  --color-surface-sunken: var(--background-secondary);
+  --color-content: var(--foreground);
+  --color-content-muted: var(--muted);
+  --color-content-subtle: var(--muted);
+  --color-border-strong: var(--border-secondary);
 
-  /* Borders */
-  --color-border: #e3e6eb;
-  --color-border-strong: #c9ced6;
-
-  /* Status (used only by our own components) */
-  --color-success: #16a34a;
-  --color-danger: #dc2626;
-  --color-warning: #d97706;
-
-  /* Type families */
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-[data-theme="dark"] {
-  color-scheme: dark;
-  --color-brand: #818cf8;
-  --color-brand-fg: #0b0e14;
-  --color-brand-hover: #a5b4fc;
-  --color-brand-soft: #1e2030;
-  --color-surface: #14171f;
-  --color-surface-muted: #0e1117;
-  --color-surface-sunken: #0a0c11;
-  --color-surface-inverse: #e6e8ec;
-  --color-content: #e6e8ec;
-  --color-content-muted: #a0a7b4;
-  --color-content-subtle: #6b7280;
-  --color-content-inverse: #0e1117;
-  --color-border: #262b36;
-  --color-border-strong: #38404e;
-  --color-success: #4ade80;
-  --color-danger: #f87171;
-  --color-warning: #fbbf24;
-}
-
 html,
 body {
-  background-color: var(--color-surface-muted);
-  color: var(--color-content);
+  background-color: var(--background);
+  color: var(--foreground);
   font-family: var(--font-sans);
-}
-
-html body {
   margin: 0;
   padding: 0;
 }
 
-/* --- PrimeReact polish (kept minimal, mirroring Pitstop) --- */
-.p-card {
-  background-color: var(--color-surface);
-  border: none;
-  border-radius: 0.875rem;
-  box-shadow: 0 1px 2px rgba(15, 17, 21, 0.04);
-  transition: box-shadow 0.2s ease;
-}
-
-.p-card:hover {
-  box-shadow: 0 4px 12px rgba(15, 17, 21, 0.06);
-}
-
-.p-card .p-card-body {
-  padding: 1.25rem;
-}
-
-.p-card .p-card-content {
-  padding: 0;
-}

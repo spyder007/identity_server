@@ -1,30 +1,30 @@
-import { useEffect, useRef } from "react";
-import { Toast } from "primereact/toast";
-import { onApiError } from "../api/client";
+import { useEffect } from "react";
+import { Toast, toast } from "@heroui/react";
+import { onApiError, type ApiError } from "../api/client";
+
+const titleFor = (kind: ApiError["kind"]): string => {
+  switch (kind) {
+    case "forbidden":
+      return "Forbidden";
+    case "notfound":
+      return "Not found";
+    case "validation":
+      return "Invalid request";
+    case "server":
+      return "Server error";
+    default:
+      return "Network error";
+  }
+};
 
 export default function GlobalToast() {
-  const toast = useRef<Toast>(null);
-
   useEffect(() => {
     return onApiError((err) => {
       if (err.kind === "auth") return;
-      toast.current?.show({
-        severity: err.kind === "forbidden" || err.kind === "validation" ? "warn" : "error",
-        summary:
-          err.kind === "forbidden"
-            ? "Forbidden"
-            : err.kind === "notfound"
-              ? "Not found"
-              : err.kind === "validation"
-                ? "Invalid request"
-                : err.kind === "server"
-                  ? "Server error"
-                  : "Network error",
-        detail: err.message,
-        life: 4000,
-      });
+      const show = err.kind === "forbidden" || err.kind === "validation" ? toast.warning : toast.danger;
+      show(titleFor(err.kind), { description: err.message });
     });
   }, []);
 
-  return <Toast ref={toast} position="top-right" />;
+  return <Toast.Provider placement="top end" />;
 }

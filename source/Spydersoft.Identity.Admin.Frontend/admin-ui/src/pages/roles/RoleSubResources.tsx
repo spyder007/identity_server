@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { DataTable } from "primereact/datatable";
-import { Column } from "primereact/column";
-import { InputText } from "primereact/inputtext";
-import { Button } from "primereact/button";
-import { ConfirmDialog, confirmDialog } from "primereact/confirmdialog";
+import { Button } from "@heroui/react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faPlus, faTrash } from "@fortawesome/free-solid-svg-icons";
+import { faPlus } from "@fortawesome/free-solid-svg-icons";
 
+import { SubResourceCard, SubResourceTable } from "../../components/SubResourceList";
+import { useConfirm } from "../../components/ConfirmProvider";
+import { TextInput } from "../../components/fields";
 import {
   deleteApiV1RolesByIdClaimsByClaimType,
   getApiV1RolesByIdClaims,
@@ -19,6 +18,7 @@ interface PanelProps {
 }
 
 export function ClaimsPanel({ roleId }: PanelProps) {
+  const confirm = useConfirm();
   const [claims, setClaims] = useState<RoleClaimDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [type, setType] = useState("");
@@ -36,26 +36,22 @@ export function ClaimsPanel({ roleId }: PanelProps) {
     void refresh();
   }, [refresh]);
 
-  const handleDelete = (row: RoleClaimDto) => {
+  const handleDelete = async (row: RoleClaimDto) => {
     if (!row.type) return;
     const claimType = row.type;
-    confirmDialog({
+    const ok = await confirm({
+      title: "Confirm deletion",
       message: (
         <span>
           Delete claim <strong>{claimType}</strong>?
         </span>
       ),
-      header: "Confirm deletion",
-      acceptClassName: "p-button-danger",
-      acceptLabel: "Delete",
-      rejectLabel: "Cancel",
-      accept: async () => {
-        await deleteApiV1RolesByIdClaimsByClaimType({
-          path: { id: roleId, claimType },
-        });
-        await refresh();
-      },
+      confirmLabel: "Delete",
+      danger: true,
     });
+    if (!ok) return;
+    await deleteApiV1RolesByIdClaimsByClaimType({ path: { id: roleId, claimType } });
+    await refresh();
   };
 
   const handleAdd = async () => {
@@ -75,75 +71,49 @@ export function ClaimsPanel({ roleId }: PanelProps) {
   };
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
-      <ConfirmDialog />
-
-      <header className="flex items-baseline justify-between gap-3 border-b border-border px-5 py-3.5">
-        <div>
-          <h3 className="text-sm font-semibold text-content">Role claims</h3>
-          <p className="mt-0.5 text-xs text-content-muted">
-            {loading ? "Loading…" : `${claims.length} ${claims.length === 1 ? "claim" : "claims"}`}
-          </p>
-        </div>
-      </header>
-
-      <DataTable
-        value={claims}
-        loading={loading}
-        dataKey="type"
-        emptyMessage="No claims defined."
-        size="small"
-      >
-        <Column field="type" header="Type" />
-        <Column field="value" header="Value" />
-        <Column
-          header=""
-          style={{ width: "4.5rem" }}
-          body={(row: RoleClaimDto) => (
-            <div className="flex justify-end">
-              <Button
-                text
-                rounded
-                size="small"
-                severity="danger"
-                aria-label="Delete"
-                icon={<FontAwesomeIcon icon={faTrash} />}
-                onClick={() => handleDelete(row)}
-              />
-            </div>
-          )}
-        />
-      </DataTable>
-
-      <div className="border-t border-border bg-surface-muted px-5 py-4">
-        <h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-content-muted">
-          Add claim
-        </h4>
-        <div className="flex gap-2">
-          <InputText
+    <SubResourceCard
+      title="Role claims"
+      loading={loading}
+      count={claims.length}
+      noun="claim"
+      footerTitle="Add claim"
+      footer={
+        <div className="flex items-end gap-2">
+          <TextInput
+            ariaLabel="Claim type"
             className="flex-1"
             value={type}
             placeholder="type"
-            onChange={(e) => setType(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleAdd()}
+            onChange={setType}
+            onEnter={() => void handleAdd()}
           />
-          <InputText
+          <TextInput
+            ariaLabel="Claim value"
             className="flex-1"
             value={value}
             placeholder="value"
-            onChange={(e) => setValue(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleAdd()}
+            onChange={setValue}
+            onEnter={() => void handleAdd()}
           />
-          <Button
-            type="button"
-            onClick={handleAdd}
-            label="Add"
-            icon={<FontAwesomeIcon icon={faPlus} />}
-            disabled={!type.trim() || adding}
-            loading={adding}
-          />
+          <Button onPress={() => void handleAdd()} isDisabled={!type.trim()} isPending={adding}>
+            <FontAwesomeIcon icon={faPlus} />
+            Add
+          </Button>
         </div>
-      </div>
-    </div>
+      }
+    >
+      <SubResourceTable<RoleClaimDto>
+        label="Role claims"
+        items={claims}
+        loading={loading}
+        emptyMessage="No claims defined."
+        columns={[
+          { field: "type", header: "Type" },
+          { field: "value", header: "Value" },
+        ]}
+        rowKey={(row) => row.type ?? ""}
+        onDelete={(row) => void handleDelete(row)}
+      />
+    </SubResourceCard>
   );
 }

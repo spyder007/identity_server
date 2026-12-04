@@ -1,16 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
-import { DataTable } from "primereact/datatable";
-import { Column, type ColumnProps } from "primereact/column";
-import { Button } from "primereact/button";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Button, Table } from "@heroui/react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faTrash } from "@fortawesome/free-solid-svg-icons";
-import { confirmDialog, ConfirmDialog } from "primereact/confirmdialog";
-import type { ReactNode } from "react";
+import { useConfirm } from "./ConfirmProvider";
 
 export interface SubResourceColumn<T> {
   field: keyof T & string;
   header: string;
-  body?: ColumnProps["body"];
+  body?: (row: T) => ReactNode;
   className?: string;
 }
 
@@ -38,6 +35,7 @@ export default function SubResourceList<T extends { id?: number | string }, TCre
     emptyCreateDraft,
   }: Readonly<SubResourceListProps<T, TCreate>>,
 ) {
+  const confirm = useConfirm();
   const [items, setItems] = useState<T[]>([]);
   const [loading, setLoading] = useState(true);
   const [createDraft, setCreateDraft] = useState<TCreate>(emptyCreateDraft);
@@ -55,84 +53,168 @@ export default function SubResourceList<T extends { id?: number | string }, TCre
     void refresh();
   }, [refresh]);
 
-  const handleDelete = (row: T) => {
-    confirmDialog({
+  const handleDelete = async (row: T) => {
+    const ok = await confirm({
+      title: "Confirm deletion",
       message: (
         <span>
           Delete <strong>{describe(row)}</strong>?
         </span>
       ),
-      header: "Confirm deletion",
-      acceptClassName: "p-button-danger",
-      acceptLabel: "Delete",
-      rejectLabel: "Cancel",
-      accept: async () => {
-        await remove(Number(row.id));
-        await refresh();
-      },
+      confirmLabel: "Delete",
+      danger: true,
     });
+    if (!ok) return;
+    await remove(Number(row.id));
+    await refresh();
   };
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
-      <ConfirmDialog />
-
-      <header className="flex items-baseline justify-between gap-3 border-b border-border px-5 py-3.5">
-        <div>
-          <h3 className="text-sm font-semibold text-content">{title}</h3>
-          <p className="mt-0.5 text-xs text-content-muted">{countLabel(loading, items.length)}</p>
-        </div>
-      </header>
-
-      <DataTable
-        value={items}
+    <SubResourceCard
+      title={title}
+      loading={loading}
+      count={items.length}
+      footer={renderCreateForm({
+        onCreated: () => {
+          setCreateDraft(emptyCreateDraft);
+          void refresh();
+        },
+        createDraft,
+        setCreateDraft,
+      })}
+    >
+      <SubResourceTable
+        label={title}
+        items={items}
         loading={loading}
-        dataKey="id"
         emptyMessage={emptyMessage}
-        size="small"
-      >
-        {columns.map((col) => (
-          <Column key={col.field} field={col.field} header={col.header} body={col.body} className={col.className} />
-        ))}
-        <Column
-          header=""
-          style={{ width: "4.5rem" }}
-          body={(row: T) => (
-            <div className="flex justify-end">
-              <Button
-                text
-                rounded
-                size="small"
-                severity="danger"
-                aria-label="Delete"
-                icon={<FontAwesomeIcon icon={faTrash} />}
-                onClick={() => handleDelete(row)}
-              />
-            </div>
-          )}
-        />
-      </DataTable>
+        columns={columns}
+        onDelete={(row) => void handleDelete(row)}
+      />
+    </SubResourceCard>
+  );
+}
 
-      <div className="border-t border-border bg-surface-muted px-5 py-4">
-        <h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-content-muted">
-          Add new
-        </h4>
-        {renderCreateForm({
-          onCreated: () => {
-            setCreateDraft(emptyCreateDraft);
-            void refresh();
-          },
-          createDraft,
-          setCreateDraft,
-        })}
-      </div>
+export function SubResourceCard({
+  title,
+  loading,
+  count,
+  noun = "entry",
+  pluralNoun,
+  countSuffix,
+  footerTitle = "Add new",
+  footer,
+  children,
+}: Readonly<{
+  title: string;
+  loading: boolean;
+  count: number;
+  noun?: string;
+  pluralNoun?: string;
+  countSuffix?: string;
+  footerTitle?: string;
+  footer?: ReactNode;
+  children: ReactNode;
+}>) {
+  const plural = pluralNoun ?? (noun === "entry" ? "entries" : `${noun}s`);
+  const summary = loading ? "Loading…" : `${count} ${count === 1 ? noun : plural}${countSuffix ?? ""}`;
+  return (
+    <div className="overflow-hidden rounded-2xl bg-surface shadow-surface">
+      <header className="px-5 pt-4 pb-3">
+        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+        <p className="mt-0.5 text-xs text-muted">{summary}</p>
+      </header>
+      <div className={footer ? "px-3" : "px-3 pb-3"}>{children}</div>
+      {footer && (
+        <div className="mt-3 border-t border-separator px-5 py-4">
+          <h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted">{footerTitle}</h4>
+          {footer}
+        </div>
+      )}
     </div>
   );
 }
 
-function countLabel(loading: boolean, count: number): string {
-  if (loading) return "Loading…";
-  return `${count} ${count === 1 ? "entry" : "entries"}`;
+export function SubResourceTable<T extends object>({
+  label,
+  items,
+  loading,
+  emptyMessage,
+  columns,
+  rowKey = (row) => String((row as { id?: number | string }).id),
+  onDelete,
+  deleteLabel = "Delete",
+}: Readonly<{
+  label: string;
+  items: T[];
+  loading: boolean;
+  emptyMessage: string;
+  columns: SubResourceColumn<T>[];
+  rowKey?: (row: T) => string;
+  /** Omit for a read-only table. */
+  onDelete?: (row: T) => void;
+  deleteLabel?: string;
+}>) {
+  const keyed = items.map((row) => ({ key: rowKey(row), row }));
+  return (
+    <Table variant="secondary">
+      <Table.ScrollContainer>
+        <Table.Content aria-label={label}>
+          <Table.Header>
+            {[
+              ...columns.map((col, i) => (
+                <Table.Column key={col.field} id={col.field} isRowHeader={i === 0} className={col.className}>
+                  {col.header}
+                </Table.Column>
+              )),
+              ...(onDelete
+                ? [
+                    <Table.Column key="actions" id="actions" className="w-16">
+                      <span className="sr-only">Actions</span>
+                    </Table.Column>,
+                  ]
+                : []),
+            ]}
+          </Table.Header>
+          <Table.Body
+            items={keyed}
+            renderEmptyState={() => (
+              <div className="py-6 text-center text-sm text-muted">{loading ? "Loading…" : emptyMessage}</div>
+            )}
+          >
+            {({ key, row }) => (
+              <Table.Row id={key}>
+                {[
+                  ...columns.map((col) => (
+                    <Table.Cell key={col.field} className="break-all">
+                      {col.body ? col.body(row) : String(row[col.field] ?? "")}
+                    </Table.Cell>
+                  )),
+                  ...(onDelete
+                    ? [
+                        <Table.Cell key="actions">
+                          <div className="flex justify-end">
+                            <Button
+                              isIconOnly
+                              size="sm"
+                              variant="danger-soft"
+                              aria-label={deleteLabel}
+                              onPress={() => onDelete(row)}
+                            >
+                              <FontAwesomeIcon icon={faTrash} />
+                            </Button>
+                          </div>
+                        </Table.Cell>,
+                      ]
+                    : []),
+                ]}
+              </Table.Row>
+            )}
+          </Table.Body>
+        </Table.Content>
+      </Table.ScrollContainer>
+    </Table>
+  );
 }
 
 export { asId } from "../utils/format";

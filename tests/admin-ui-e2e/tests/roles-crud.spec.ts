@@ -14,8 +14,6 @@ test('roles: create then delete via the UI', async ({ page }) => {
   // Create
   await page.getByRole('link', { name: /new role/i }).click();
   await expect(page.getByRole('heading', { name: /create role/i })).toBeVisible();
-  // The Name field's label isn't wired with htmlFor/id, so getByLabel
-  // doesn't match. Use the placeholder — also distinct on this page.
   await page.getByPlaceholder('administrator').fill(roleName);
   await page.getByRole('button', { name: /create role/i }).click();
 
@@ -29,10 +27,10 @@ test('roles: create then delete via the UI', async ({ page }) => {
   const newRow = page.getByRole('row').filter({ hasText: roleName });
   await expect(newRow).toBeVisible();
 
-  // Delete (use the row's delete button; PrimeReact ConfirmDialog accepts via
+  // Delete (use the row's delete button; the confirm dialog accepts via
   // the dialog's "Delete" button — scope to the dialog to disambiguate.)
   await newRow.getByRole('button', { name: 'Delete' }).click();
-  const confirm = page.getByRole('dialog');
+  const confirm = page.getByRole('alertdialog');
   await expect(confirm).toBeVisible();
   await confirm.getByRole('button', { name: 'Delete' }).click();
 

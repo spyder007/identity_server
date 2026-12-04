@@ -1,9 +1,9 @@
-import { InputText } from "primereact/inputtext";
-import { Button } from "primereact/button";
+import { Button } from "@heroui/react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faPlus } from "@fortawesome/free-solid-svg-icons";
 
 import SubResourceList, { type SubResourceColumn } from "../../components/SubResourceList";
+import { TextInput } from "../../components/fields";
 import {
   deleteApiV1ScopesByScopeIdClaimsById,
   deleteApiV1ScopesByScopeIdPropertiesById,
@@ -50,21 +50,19 @@ export function ClaimsPanel({ scopeId }: PanelProps) {
           onCreated();
         };
         return (
-          <div className="flex gap-2">
-            <InputText
+          <div className="flex items-end gap-2">
+            <TextInput
+              ariaLabel="Claim type"
               className="flex-1"
               value={createDraft.value}
               placeholder="email"
-              onChange={(e) => setCreateDraft({ value: e.target.value })}
-              onKeyDown={(e) => e.key === "Enter" && submit()}
+              onChange={(value) => setCreateDraft({ value })}
+              onEnter={() => void submit()}
             />
-            <Button
-              type="button"
-              onClick={submit}
-              label="Add"
-              icon={<FontAwesomeIcon icon={faPlus} />}
-              disabled={!createDraft.value.trim()}
-            />
+            <Button onPress={() => void submit()} isDisabled={!createDraft.value.trim()}>
+              <FontAwesomeIcon icon={faPlus} />
+              Add
+            </Button>
           </div>
         );
       }}
@@ -100,28 +98,27 @@ export function PropertiesPanel({ scopeId }: PanelProps) {
           onCreated();
         };
         return (
-          <div className="flex gap-2">
-            <InputText
+          <div className="flex items-end gap-2">
+            <TextInput
+              ariaLabel="Key"
               className="flex-1"
               value={createDraft.key}
               placeholder="key"
-              onChange={(e) => setCreateDraft({ ...createDraft, key: e.target.value })}
-              onKeyDown={(e) => e.key === "Enter" && submit()}
+              onChange={(key) => setCreateDraft({ ...createDraft, key })}
+              onEnter={() => void submit()}
             />
-            <InputText
+            <TextInput
+              ariaLabel="Value"
               className="flex-1"
               value={createDraft.value}
               placeholder="value"
-              onChange={(e) => setCreateDraft({ ...createDraft, value: e.target.value })}
-              onKeyDown={(e) => e.key === "Enter" && submit()}
+              onChange={(value) => setCreateDraft({ ...createDraft, value })}
+              onEnter={() => void submit()}
             />
-            <Button
-              type="button"
-              onClick={submit}
-              label="Add"
-              icon={<FontAwesomeIcon icon={faPlus} />}
-              disabled={!createDraft.key.trim() || !createDraft.value.trim()}
-            />
+            <Button onPress={() => void submit()} isDisabled={!createDraft.key.trim() || !createDraft.value.trim()}>
+              <FontAwesomeIcon icon={faPlus} />
+              Add
+            </Button>
           </div>
         );
       }}

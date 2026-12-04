@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
-import { DataTable } from "primereact/datatable";
-import { Column } from "primereact/column";
-import { InputText } from "primereact/inputtext";
-import { InputTextarea } from "primereact/inputtextarea";
-import { Dropdown } from "primereact/dropdown";
-import { Calendar } from "primereact/calendar";
-import { Button } from "primereact/button";
-import { ConfirmDialog, confirmDialog } from "primereact/confirmdialog";
+import { Button } from "@heroui/react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faPlus, faTrash } from "@fortawesome/free-solid-svg-icons";
+import { faPlus } from "@fortawesome/free-solid-svg-icons";
 
-import SubResourceList, { type SubResourceColumn } from "../../components/SubResourceList";
+import SubResourceList, {
+  SubResourceCard,
+  SubResourceTable,
+  type SubResourceColumn,
+} from "../../components/SubResourceList";
+import { useConfirm } from "../../components/ConfirmProvider";
+import {
+  SearchSelect,
+  SuggestInput,
+  TextInput,
+} from "../../components/fields";
 import {
   deleteApiV1ClientsByClientIdClaimsById,
   deleteApiV1ClientsByClientIdCorsoriginsById,
@@ -52,11 +55,10 @@ import type {
   ClientRedirectUriDto,
   ClientScopeDto,
   ClientSecretDto,
-  SaveClientSecretDto,
 } from "../../api/generated/types.gen";
-import { SECRET_TYPES, validateSecretValue } from "../../utils/secretTypes";
 import { GRANT_TYPES, IDP_PROVIDERS } from "../../utils/knownValues";
 import { problemMessage } from "../../utils/apiError";
+import { SecretCreateForm, secretColumns } from "../../components/SecretCreateForm";
 
 // Scopes are drawn from existing API scopes / identity resources plus the
 // standard "offline_access" scope, since clients can't define new scopes here.
@@ -118,35 +120,33 @@ function SingleValuePanel<T extends { id?: number | string }>({
         };
         return (
           <div>
-            <div className="flex gap-2">
+            <div className="flex items-end gap-2">
               {options ? (
-                <Dropdown
-                  editable
+                <SuggestInput
+                  ariaLabel={header}
                   className="flex-1"
                   value={createDraft.value}
                   options={options}
                   placeholder={placeholder}
-                  onChange={(e) => setCreateDraft({ value: e.value ?? "" })}
+                  onChange={(value) => setCreateDraft({ value })}
                 />
               ) : (
-                <InputText
+                <TextInput
+                  ariaLabel={header}
                   type={fieldType}
                   className="flex-1"
                   value={createDraft.value}
                   placeholder={placeholder}
-                  onChange={(e) => setCreateDraft({ value: e.target.value })}
-                  onKeyDown={(e) => e.key === "Enter" && submit()}
+                  onChange={(value) => setCreateDraft({ value })}
+                  onEnter={() => void submit()}
                 />
               )}
-              <Button
-                type="button"
-                onClick={submit}
-                label="Add"
-                icon={<FontAwesomeIcon icon={faPlus} />}
-                disabled={!createDraft.value.trim()}
-              />
+              <Button onPress={() => void submit()} isDisabled={!createDraft.value.trim()}>
+                <FontAwesomeIcon icon={faPlus} />
+                Add
+              </Button>
             </div>
-            {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+            {error && <p className="mt-2 text-sm text-danger">{error}</p>}
           </div>
         );
       }}
@@ -210,30 +210,32 @@ function KeyValuePanel<T extends { id?: number | string }>({
         };
         return (
           <div>
-            <div className="flex gap-2">
-              <InputText
+            <div className="flex items-end gap-2">
+              <TextInput
+                ariaLabel={keyHeader}
                 className="flex-1"
                 value={createDraft.key}
-                placeholder={keyPlaceholder}
-                onChange={(e) => setCreateDraft({ ...createDraft, key: e.target.value })}
-                onKeyDown={(e) => e.key === "Enter" && submit()}
+                placeholder={keyPlaceholder ?? keyHeader}
+                onChange={(key) => setCreateDraft({ ...createDraft, key })}
+                onEnter={() => void submit()}
               />
-              <InputText
+              <TextInput
+                ariaLabel={valueHeader}
                 className="flex-1"
                 value={createDraft.value}
-                placeholder={valuePlaceholder}
-                onChange={(e) => setCreateDraft({ ...createDraft, value: e.target.value })}
-                onKeyDown={(e) => e.key === "Enter" && submit()}
+                placeholder={valuePlaceholder ?? valueHeader}
+                onChange={(value) => setCreateDraft({ ...createDraft, value })}
+                onEnter={() => void submit()}
               />
               <Button
-                type="button"
-                onClick={submit}
-                label="Add"
-                icon={<FontAwesomeIcon icon={faPlus} />}
-                disabled={!createDraft.key.trim() || !createDraft.value.trim()}
-              />
+                onPress={() => void submit()}
+                isDisabled={!createDraft.key.trim() || !createDraft.value.trim()}
+              >
+                <FontAwesomeIcon icon={faPlus} />
+                Add
+              </Button>
             </div>
-            {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+            {error && <p className="mt-2 text-sm text-danger">{error}</p>}
           </div>
         );
       }}
@@ -422,6 +424,7 @@ export function RedirectUrisPanel({ clientId }: PanelProps) {
 }
 
 export function ScopesPanel({ clientId }: PanelProps) {
+  const confirm = useConfirm();
   const [assigned, setAssigned] = useState<ClientScopeDto[]>([]);
   const [allScopeNames, setAllScopeNames] = useState<string[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
@@ -453,22 +456,20 @@ export function ScopesPanel({ clientId }: PanelProps) {
     .filter((name) => !assignedNames.has(name))
     .map((name) => ({ label: name, value: name }));
 
-  const handleDelete = (row: ClientScopeDto) => {
-    confirmDialog({
+  const handleDelete = async (row: ClientScopeDto) => {
+    const ok = await confirm({
+      title: "Confirm removal",
       message: (
         <span>
           Remove scope <strong>{row.scope}</strong>?
         </span>
       ),
-      header: "Confirm removal",
-      acceptClassName: "p-button-danger",
-      acceptLabel: "Remove",
-      rejectLabel: "Cancel",
-      accept: async () => {
-        await deleteApiV1ClientsByClientIdScopesById({ path: { clientId, id: Number(row.id) } });
-        await refresh();
-      },
+      confirmLabel: "Remove",
+      danger: true,
     });
+    if (!ok) return;
+    await deleteApiV1ClientsByClientIdScopesById({ path: { clientId, id: Number(row.id) } });
+    await refresh();
   };
 
   const handleAdd = async () => {
@@ -489,77 +490,46 @@ export function ScopesPanel({ clientId }: PanelProps) {
   };
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
-      <ConfirmDialog />
-
-      <header className="flex items-baseline justify-between gap-3 border-b border-border px-5 py-3.5">
-        <div>
-          <h3 className="text-sm font-semibold text-content">Allowed scopes</h3>
-          <p className="mt-0.5 text-xs text-content-muted">
-            {loading ? "Loading…" : `${assigned.length} ${assigned.length === 1 ? "entry" : "entries"}`}
-          </p>
-        </div>
-      </header>
-
-      <DataTable value={assigned} loading={loading} dataKey="id" emptyMessage="No scopes configured." size="small">
-        <Column field="scope" header="Scope" />
-        <Column
-          header=""
-          style={{ width: "4.5rem" }}
-          body={(row: ClientScopeDto) => (
-            <div className="flex justify-end">
-              <Button
-                text
-                rounded
-                size="small"
-                severity="danger"
-                aria-label="Delete"
-                icon={<FontAwesomeIcon icon={faTrash} />}
-                onClick={() => handleDelete(row)}
-              />
-            </div>
-          )}
-        />
-      </DataTable>
-
-      <div className="border-t border-border bg-surface-muted px-5 py-4">
-        <h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-content-muted">
-          Add new
-        </h4>
-        <div className="flex gap-2">
-          <Dropdown
-            value={selected}
-            options={available}
-            onChange={(e) => setSelected(e.value as string)}
-            placeholder={available.length === 0 ? "All scopes already added" : "Select a scope"}
-            disabled={available.length === 0}
-            filter
-            className="flex-1"
-          />
-          <Button
-            type="button"
-            onClick={handleAdd}
-            label="Add"
-            icon={<FontAwesomeIcon icon={faPlus} />}
-            disabled={!selected || adding}
-            loading={adding}
-          />
-        </div>
-        {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
-      </div>
-    </div>
+    <SubResourceCard
+      title="Allowed scopes"
+      loading={loading}
+      count={assigned.length}
+      footer={
+        <>
+          <div className="flex items-end gap-2">
+            <SearchSelect
+              ariaLabel="Scope"
+              className="flex-1"
+              value={selected}
+              options={available}
+              onChange={setSelected}
+              placeholder={available.length === 0 ? "All scopes already added" : "Select a scope"}
+              isDisabled={available.length === 0}
+            />
+            <Button onPress={() => void handleAdd()} isDisabled={!selected} isPending={adding}>
+              <FontAwesomeIcon icon={faPlus} />
+              Add
+            </Button>
+          </div>
+          {error && <p className="mt-2 text-sm text-danger">{error}</p>}
+        </>
+      }
+    >
+      <SubResourceTable<ClientScopeDto>
+        label="Allowed scopes"
+        items={assigned}
+        loading={loading}
+        emptyMessage="No scopes configured."
+        columns={[{ field: "scope", header: "Scope" }]}
+        onDelete={(row) => void handleDelete(row)}
+      />
+    </SubResourceCard>
   );
 }
 
-// Secrets get their own panel — the create form has more fields (type, value, description, expiration).
 export function SecretsPanel({ clientId }: PanelProps) {
-  const emptyDraft: SaveClientSecretDto = { type: "SharedSecret", value: "" };
-  const [draft, setDraft] = useState<SaveClientSecretDto>(emptyDraft);
-  const [expiresAt, setExpiresAt] = useState<Date | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
   return (
-    <SubResourceList<ClientSecretDto, SaveClientSecretDto>
+    <SubResourceList<ClientSecretDto, null>
       title="Client secrets"
       emptyMessage="No secrets configured."
       load={async () => {
@@ -570,109 +540,17 @@ export function SecretsPanel({ clientId }: PanelProps) {
         await deleteApiV1ClientsByClientIdSecretsById({ path: { clientId, id } });
       }}
       describe={(row) => row.description || row.type || `Secret #${row.id}`}
-      columns={[
-        { field: "type", header: "Type" },
-        { field: "description", header: "Description" },
-        { field: "expiration", header: "Expires" },
-      ]}
-      emptyCreateDraft={emptyDraft}
-      renderCreateForm={({ onCreated }) => {
-        const selectedType = SECRET_TYPES.find((t) => t.value === draft.type) ?? SECRET_TYPES[0];
-        const submit = async () => {
-          if (!draft.type.trim() || !draft.value.trim()) return;
-          const validationError = validateSecretValue(draft.type, draft.value);
-          if (validationError) {
-            setError(validationError);
-            return;
-          }
-          setError(null);
-          const body: SaveClientSecretDto = { ...draft, expiration: expiresAt ? expiresAt.toISOString() : undefined };
-          const r = await postApiV1ClientsByClientIdSecrets({ path: { clientId }, body });
-          if (r.error) {
-            setError(problemMessage(r.error, "Failed to add secret."));
-            return;
-          }
-          setDraft(emptyDraft);
-          setExpiresAt(null);
-          onCreated();
-        };
-        return (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <div>
-              <label htmlFor="client-secret-type" className="mb-1 block text-xs text-content-muted">
-                Type
-              </label>
-              <Dropdown
-                inputId="client-secret-type"
-                className="w-full"
-                options={SECRET_TYPES}
-                value={draft.type}
-                onChange={(e) => setDraft({ ...draft, type: e.value })}
-              />
-            </div>
-            <div className={selectedType.multiline ? "md:col-span-2" : undefined}>
-              <label htmlFor="client-secret-value" className="mb-1 block text-xs text-content-muted">
-                Value{selectedType.valueHint}
-              </label>
-              {selectedType.multiline ? (
-                <InputTextarea
-                  id="client-secret-value"
-                  className="w-full"
-                  rows={4}
-                  value={draft.value}
-                  placeholder={selectedType.placeholder}
-                  onChange={(e) => setDraft({ ...draft, value: e.target.value })}
-                />
-              ) : (
-                <InputText
-                  id="client-secret-value"
-                  className="w-full"
-                  value={draft.value}
-                  placeholder={selectedType.placeholder}
-                  onChange={(e) => setDraft({ ...draft, value: e.target.value })}
-                />
-              )}
-            </div>
-            <div>
-              <label htmlFor="client-secret-description" className="mb-1 block text-xs text-content-muted">
-                Description (optional)
-              </label>
-              <InputText
-                id="client-secret-description"
-                className="w-full"
-                value={draft.description ?? ""}
-                onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-              />
-            </div>
-            <div>
-              <label htmlFor="client-secret-expires" className="mb-1 block text-xs text-content-muted">
-                Expires (optional)
-              </label>
-              <Calendar
-                inputId="client-secret-expires"
-                className="w-full"
-                value={expiresAt}
-                onChange={(e) => setExpiresAt((e.value as Date | null) ?? null)}
-                showTime
-                showIcon
-                hourFormat="24"
-                dateFormat="yy-mm-dd"
-                showButtonBar
-              />
-            </div>
-            <div className="md:col-span-2">
-              <Button
-                type="button"
-                onClick={submit}
-                label="Add secret"
-                icon={<FontAwesomeIcon icon={faPlus} />}
-                disabled={!draft.type.trim() || !draft.value.trim()}
-              />
-            </div>
-            {error && <p className="text-sm text-red-600 md:col-span-2">{error}</p>}
-          </div>
-        );
-      }}
+      columns={secretColumns<ClientSecretDto>()}
+      emptyCreateDraft={null}
+      renderCreateForm={({ onCreated }) => (
+        <SecretCreateForm
+          onCreated={onCreated}
+          create={async (body) => {
+            const r = await postApiV1ClientsByClientIdSecrets({ path: { clientId }, body });
+            return r.error ? problemMessage(r.error, "Failed to add secret.") : null;
+          }}
+        />
+      )}
     />
   );
 }
